@@ -1,10 +1,13 @@
 import 'dart:io';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
+
+const String imageKitPrivateKey = 'private_nwSW350ciVYkPhbLQ53BzG92jBA=';
+const String imageKitPublicKey = 'public_nC6h/KNGASomC6BEClZcM5Ys5hQ=';
 
 Future<void> main() async {
 WidgetsFlutterBinding.ensureInitialized();
@@ -181,13 +184,36 @@ if (picked == null) return;
 setState(() { file = File(picked.path); type = picked.path.toLowerCase().endsWith('.mp4') ? 'video' : 'image'; });
 }
 
+Future<String> uploadToImageKit(File f) async {
+final name = '${DateTime.now().millisecondsSinceEpoch}_${f.path.split('/').last}';
+final boundary = '----Dexter${DateTime.now().millisecondsSinceEpoch}';
+final bytes = await f.readAsBytes();
+final client = HttpClient();
+final req = await client.postUrl(Uri.parse('https://upload.imagekit.io/api/v1/files/upload'));
+req.headers.set(HttpHeaders.authorizationHeader, 'Basic ${base64Encode(utf8.encode('$imageKitPrivateKey:'))}');
+req.headers.set(HttpHeaders.contentTypeHeader, 'multipart/form-data; boundary=$boundary');
+void field(String n, String v) {
+req.write('--$boundary\r\nContent-Disposition: form-data; name="$n"\r\n\r\n$v\r\n');
+}
+field('fileName', name);
+field('publicKey', imageKitPublicKey);
+field('useUniqueFileName', 'true');
+req.write('--$boundary\r\nContent-Disposition: form-data; name="file"; filename="$name"\r\nContent-Type: application/octet-stream\r\n\r\n');
+req.add(bytes);
+req.write('\r\n--$boundary--\r\n');
+final res = await req.close();
+final body = await res.transform(utf8.decoder).join();
+client.close();
+if (res.statusCode != 200) throw Exception(body);
+final data = jsonDecode(body) as Map<String, dynamic>;
+return data['url'] as String;
+}
+
 Future<void> publish() async {
 if (file == null) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اختر فيديو أو صورة قبل'))); return; }
 setState(() => loading = true);
 try {
-final ref = FirebaseStorage.instance.ref('posts/${DateTime.now().millisecondsSinceEpoch}');
-await ref.putFile(file!);
-final url = await ref.getDownloadURL();
+final url = await uploadToImageKit(file!);
 await FirebaseFirestore.instance.collection('posts').add({'url': url, 'type': type, 'caption': caption.text.trim(), 'user': '@bwmkhtr8096', 'likes': 0, 'song': song, 'filter': filter, 'time': FieldValue.serverTimestamp()});
 if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم النشر')));
 setState(() { file = null; caption.clear(); });
