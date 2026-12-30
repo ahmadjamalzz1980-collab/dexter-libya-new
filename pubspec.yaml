@@ -1,3 +1,4 @@
+
 name: dexter_libya
 description: DEXTER LIBYA
 publish_to: 'none'
@@ -16,6 +17,11 @@ dependencies:
   firebase_storage: ^12.3.4
   video_player: ^2.9.2
   image_picker: ^1.1.2
+  share_plus: ^10.0.0
+  http: ^1.2.2
+  gal: ^2.3.0
+  just_audio: ^0.9.40
+  file_picker: ^8.1.2
 
 flutter:
   uses-material-design: true
