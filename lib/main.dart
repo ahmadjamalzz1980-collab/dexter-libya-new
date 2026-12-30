@@ -8,7 +8,7 @@ import 'package:video_player/video_player.dart';
 
 Future<void> main() async {
 WidgetsFlutterBinding.ensureInitialized();
-await Firebase.initializeApp();
+await Firebase.initializeApp(options: const FirebaseOptions(apiKey: 'AIzaSyD87NYJBqE50AGZAE68ry4e5Ql1bj8Hd6A', appId: '1:957014357449:android:16d3dcd6dee02400fb2418', messagingSenderId: '957014357449', projectId: 'dexter-libya', storageBucket: 'dexter-libya.firebasestorage.app'));
 runApp(const DexterApp());
 }
 
