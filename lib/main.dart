@@ -1,295 +1,297 @@
-
 import 'dart:io';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:http/http.dart' as http;
+import 'package:gal/gal.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
-const String imageKitPrivateKey = 'private_nwSW350ciVYkPhbLQ53BzG92jBA=';
-const String imageKitPublicKey = 'public_nC6h/KNGASomC6BEClZcM5Ys5hQ=';
+String get currentUsername => FirebaseAuth.instance.currentUser?.email?.split('@').first ?? 'user';
+const kGradient = LinearGradient(colors: [Color(0xFF00F2EA), Color(0xFF7B2FF7), Color(0xFFFF0050)], begin: Alignment.topLeft, end: Alignment.bottomRight);
 
 Future<void> main() async {
-WidgetsFlutterBinding.ensureInitialized();
-await Firebase.initializeApp(options: const FirebaseOptions(apiKey: 'AIzaSyD87NYJBqE50AGZAE68ry4e5Ql1bj8Hd6A', appId: '1:957014357449:android:16d3dcd6dee02400fb2418', messagingSenderId: '957014357449', projectId: 'dexter-libya', storageBucket: 'dexter-libya.firebasestorage.app'));
-runApp(const DexterApp());
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  runApp(const DexterApp());
 }
 
 class DexterApp extends StatelessWidget {
-const DexterApp({super.key});
-@override
-Widget build(BuildContext context) => MaterialApp(
-debugShowCheckedModeBanner: false,
-title: 'DEXTER LIBYA',
-theme: ThemeData.dark(useMaterial3: true),
-home: const HomePage(),
-);
+  const DexterApp({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'DEXTER LIBYA',
+      theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: const Color(0xFF0B0B1A), colorScheme: const ColorScheme.dark(primary: Color(0xFFFF0050), secondary: Color(0xFF00F2EA))),
+      home: StreamBuilder<User?>(stream: FirebaseAuth.instance.authStateChanges(), builder: (context, snap) {
+        if (snap.connectionState == ConnectionState.waiting) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        return snap.hasData ? const HomePage() : const LoginPage();
+      }),
+    );
+  }
+}
+
+
+class LoginPage extends StatefulWidget { const LoginPage({super.key}); @override State<LoginPage> createState()=>_LoginPageState(); }
+class _LoginPageState extends State<LoginPage>{
+  final email=TextEditingController(); final pass=TextEditingController(); bool isLogin=true; bool loading=false;
+  Future<void> submit() async {
+    setState(()=>loading=true);
+    try{
+      if(isLogin){ await FirebaseAuth.instance.signInWithEmailAndPassword(email:email.text.trim(),password:pass.text.trim()); }
+      else{
+        final cred=await FirebaseAuth.instance.createUserWithEmailAndPassword(email:email.text.trim(),password:pass.text.trim());
+        await FirebaseFirestore.instance.collection('users').doc(cred.user!.uid).set({'email':email.text.trim(),'username':email.text.trim().split('@').first,'time':FieldValue.serverTimestamp()});
+      }
+    } on FirebaseAuthException catch(e){
+      String msg='صار خطأ، تأكد من الإيميل وكلمة السر';
+      if(e.code=='user-not-found') msg='الإيميل هذا مش مسجل، دير حساب جديد';
+      if(e.code=='wrong-password'||e.code=='invalid-credential') msg='كلمة السر غلط';
+      if(e.code=='email-already-in-use') msg='الإيميل مسجل من قبل، سجل دخول';
+      if(e.code=='weak-password') msg='كلمة السر ضعيفة، ديرها 6 حروف أو أكثر';
+      if(e.code=='invalid-email') msg='الإيميل مش صح';
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(msg)));
+    }
+    if(mounted) setState(()=>loading=false);
+  }
+  @override Widget build(BuildContext context){
+    return Scaffold(body:Container(decoration:const BoxDecoration(gradient:LinearGradient(colors:[Color(0xFF0B0B1A),Color(0xFF1A0533),Color(0xFF33001A)],begin:Alignment.topCenter,end:Alignment.bottomCenter)),
+      child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(28),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+        ShaderMask(shaderCallback:(r)=>kGradient.createShader(r),child:const Text('DEXTER LIBYA',style:TextStyle(fontSize:42,fontWeight:FontWeight.bold,color:Colors.white))),
+        const SizedBox(height:8), const Text('برنامج عالمي 🌍 أي واحد يقدر يسجل',style:TextStyle(color:Colors.white70)),
+        const SizedBox(height:40),
+        TextField(controller:email,keyboardType:TextInputType.emailAddress,decoration:InputDecoration(hintText:'الإيميل',prefixIcon:const Icon(Icons.email),filled:true,fillColor:Colors.white12,border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none))),
+        const SizedBox(height:16),
+        TextField(controller:pass,obscureText:true,decoration:InputDecoration(hintText:'كلمة السر',prefixIcon:const Icon(Icons.lock),filled:true,fillColor:Colors.white12,border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none))),
+        const SizedBox(height:24),
+        Container(width:double.infinity,height:54,decoration:BoxDecoration(gradient:kGradient,borderRadius:BorderRadius.circular(16)),
+          child:ElevatedButton(style:ElevatedButton.styleFrom(backgroundColor:Colors.transparent,shadowColor:Colors.transparent,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16))),onPressed:loading?null:submit,child:Text(loading?'استنى...':(isLogin?'تسجيل دخول':'إنشاء حساب جديد'),style:const TextStyle(fontSize:18,color:Colors.white,fontWeight:FontWeight.bold)))),
+        TextButton(onPressed:()=>setState(()=>isLogin=!isLogin),child:Text(isLogin?'ما عندكش حساب؟ دير حساب جديد':'عندك حساب؟ سجل دخول',style:const TextStyle(color:Color(0xFF00F2EA)))),
+      ])))));
+  }
 }
 
 class HomePage extends StatefulWidget {
-const HomePage({super.key});
-@override
-State<HomePage> createState() => _HomePageState();
+  const HomePage({super.key});
+  @override
+  State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
-int index = 0;
-final pages = const [FeedPage(), SearchPage(), UploadPage(), MessagesPage(), ProfilePage()];
-@override
-Widget build(BuildContext context) => Scaffold(
-body: pages[index],
-bottomNavigationBar: BottomNavigationBar(
-currentIndex: index,
-onTap: (i) => setState(() => index = i),
-type: BottomNavigationBarType.fixed,
-backgroundColor: Colors.black,
-selectedItemColor: Colors.white,
-unselectedItemColor: Colors.grey,
-items: const [
-BottomNavigationBarItem(icon: Icon(Icons.home), label: 'الرئيسية'),
-BottomNavigationBarItem(icon: Icon(Icons.search), label: 'بحث'),
-BottomNavigationBarItem(icon: Icon(Icons.add_box), label: 'رفع'),
-BottomNavigationBarItem(icon: Icon(Icons.message), label: 'رسائل'),
-BottomNavigationBarItem(icon: Icon(Icons.person), label: 'حسابي'),
-],
-),
-);
+  int index = 0;
+  String get username => currentUsername;
+
+  Future<void> uploadVideo() async {
+    final choice = await showModalBottomSheet<String>(context: context, builder: (_) => Column(mainAxisSize: MainAxisSize.min, children: [
+      ListTile(leading: const Icon(Icons.videocam, size: 32), title: const Text('رفع فيديو'), onTap: () => Navigator.pop(context, 'video')),
+      ListTile(leading: const Icon(Icons.photo_music, size: 32), title: const Text('صورة مع أغنية 🎵'), onTap: () => Navigator.pop(context, 'photo')),
+      const SizedBox(height: 20)]));
+    if (choice == 'photo') return uploadPhotoWithSong();
+    if (choice != 'video') return;
+    final picked = await ImagePicker().pickVideo(source: ImageSource.gallery);
+    if (picked == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('جاري رفع الفيديو...')));
+    try {
+      final name = DateTime.now().millisecondsSinceEpoch.toString();
+      final ref = FirebaseStorage.instance.ref('videos/$name.mp4');
+      await ref.putFile(File(picked.path));
+      await FirebaseFirestore.instance.collection('videos').add({'url': await ref.getDownloadURL(), 'type':'video','username':username,'likes':0,'time':FieldValue.serverTimestamp()});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم رفع الفيديو ✅')));
+      setState(() => index = 0);
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطأ: $e'))); }
+  }
+  Future<void> uploadPhotoWithSong() async {
+    final img = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (img == null) return;
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اخترت الصورة ✅ توا اختار الأغنية 🎵')));
+    final audio = await FilePicker.platform.pickFiles(type: FileType.audio);
+    if (audio == null || audio.files.single.path == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('جاري الرفع...')));
+    try {
+      final name = DateTime.now().millisecondsSinceEpoch.toString();
+      final imgRef = FirebaseStorage.instance.ref('photos/$name.jpg'); await imgRef.putFile(File(img.path));
+      final audRef = FirebaseStorage.instance.ref('songs/$name.mp3'); await audRef.putFile(File(audio.files.single.path!));
+      await FirebaseFirestore.instance.collection('videos').add({'url':await imgRef.getDownloadURL(),'audioUrl':await audRef.getDownloadURL(),'type':'photo','username':username,'likes':0,'time':FieldValue.serverTimestamp()});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم الرفع ✅🎵')));
+      setState(() => index = 0);
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطأ: $e'))); }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      const FeedPage(),
+      const SearchPage(),
+      const Center(child: Text('اضغط + لرفع فيديو')),
+      const Center(child: Text('رسائل')),
+      Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [CircleAvatar(radius:45,backgroundColor:const Color(0xFFFF0050),child:Text(username.isNotEmpty?username[0].toUpperCase():'?',style:const TextStyle(fontSize:36))),const SizedBox(height:16),Text('@$username',style:const TextStyle(fontSize:24,fontWeight:FontWeight.bold)),Text(FirebaseAuth.instance.currentUser?.email??'',style:const TextStyle(color:Colors.grey)),const SizedBox(height:24),ElevatedButton.icon(onPressed:()=>FirebaseAuth.instance.signOut(),icon:const Icon(Icons.logout),label:const Text('تسجيل خروج'))])),
+    ];
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(backgroundColor: const Color(0xFF0B0B1A), centerTitle: true, title: ShaderMask(shaderCallback:(r)=>kGradient.createShader(r),child:const Text('DEXTER LIBYA',style:TextStyle(fontWeight:FontWeight.bold,fontSize:30,color:Colors.white)))),
+      body: pages[index],
+      bottomNavigationBar: BottomNavigationBar(
+        backgroundColor: const Color(0xFF14142B),
+        selectedItemColor: const Color(0xFF00F2EA),
+        unselectedItemColor: Colors.grey,
+        currentIndex: index,
+        type: BottomNavigationBarType.fixed,
+        onTap: (i) {
+          if (i == 2) { uploadVideo(); } else { setState(() => index = i); }
+        },
+        items: const [
+          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'الرئيسية'),
+          BottomNavigationBarItem(icon: Icon(Icons.search), label: 'بحث'),
+          BottomNavigationBarItem(icon: Icon(Icons.add_box), label: 'رفع'),
+          BottomNavigationBarItem(icon: Icon(Icons.message), label: 'رسائل'),
+          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'حسابي'),
+        ],
+      ),
+    );
+  }
 }
+
+
+class SearchPage extends StatefulWidget{const SearchPage({super.key});@override State<SearchPage> createState()=>_SearchPageState();}
+class _SearchPageState extends State<SearchPage>{String q='';@override Widget build(BuildContext context){return Column(children:[Padding(padding:const EdgeInsets.all(12),child:TextField(decoration:const InputDecoration(hintText:'ابحث باسم المستخدم...',prefixIcon:Icon(Icons.search),border:OutlineInputBorder()),onChanged:(v)=>setState(()=>q=v.trim().toLowerCase()))),Expanded(child:StreamBuilder<QuerySnapshot>(stream:FirebaseFirestore.instance.collection('videos').snapshots(),builder:(context,snap){if(!snap.hasData)return const Center(child:CircularProgressIndicator());final docs=snap.data!.docs.where((d){final m=d.data() as Map<String,dynamic>;return q.isEmpty||(m['username']??'').toString().toLowerCase().contains(q);}).toList();if(docs.isEmpty)return const Center(child:Text('ما لقينا شي'));return ListView(children:docs.map((d){final m=d.data() as Map<String,dynamic>;return ListTile(leading:Icon(m['type']=='photo'?Icons.photo_music:Icons.play_circle,size:40),title:Text('@${m['username']??''}'),subtitle:Text('❤️ ${m['likes']??0}'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>Scaffold(body:VideoItem(doc:d)))));}).toList());}))]);}}
 
 class FeedPage extends StatelessWidget {
-const FeedPage({super.key});
-@override
-Widget build(BuildContext context) {
-return StreamBuilder<QuerySnapshot>(
-stream: FirebaseFirestore.instance.collection('posts').orderBy('time', descending: true).snapshots(),
-builder: (context, snap) {
-if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-if (snap.data!.docs.isEmpty) return const Center(child: Text('مافيش منشورات توا ارفع أول فيديو من +', textAlign: TextAlign.center));
-return PageView.builder(
-scrollDirection: Axis.vertical,
-itemCount: snap.data!.docs.length,
-itemBuilder: (context, i) => PostView(doc: snap.data!.docs[i]),
-);
-},
-);
-}
-}
-
-class PostView extends StatefulWidget {
-final QueryDocumentSnapshot doc;
-const PostView({super.key, required this.doc});
-@override
-State<PostView> createState() => _PostViewState();
+  const FeedPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance.collection('videos').orderBy('time', descending: true).snapshots(),
+      builder: (context, snap) {
+        if (snap.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
+        if (!snap.hasData || snap.data!.docs.isEmpty) return const Center(child: Text('ما فيش فيديوهات، ارفع أول فيديو'));
+        final docs = snap.data!.docs;
+        return PageView.builder(
+          scrollDirection: Axis.vertical,
+          itemCount: docs.length,
+          itemBuilder: (context, i) => VideoItem(doc: docs[i]),
+        );
+      },
+    );
+  }
 }
 
-class _PostViewState extends State<PostView> {
-VideoPlayerController? controller;
-bool downloading = false;
-@override
-void initState() {
-super.initState();
-final data = widget.doc.data() as Map<String, dynamic>;
-if (data['type'] == 'video') {
-controller = VideoPlayerController.networkUrl(Uri.parse(data['url']))..initialize().then((_) { controller!.setLooping(true); controller!.play(); setState(() {}); });
-}
-}
-@override
-void dispose() { controller?.dispose(); super.dispose(); }
-
-Future<void> sharePost() async {
-final data = widget.doc.data() as Map<String, dynamic>;
-await Clipboard.setData(ClipboardData(text: data['url'].toString()));
-if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم نسخ رابط الفيديو، الصقه في واتساب أو أي مكان')));
+class VideoItem extends StatefulWidget {
+  final QueryDocumentSnapshot doc;
+  const VideoItem({super.key, required this.doc});
+  @override
+  State<VideoItem> createState() => _VideoItemState();
 }
 
-Future<void> downloadPost() async {
-if (downloading) return;
-final data = widget.doc.data() as Map<String, dynamic>;
-setState(() => downloading = true);
-ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('قاعد ينزل... استنى شوية')));
-try {
-final url = data['url'].toString();
-final ext = data['type'] == 'image' ? 'jpg' : 'mp4';
-final dir = Directory('/storage/emulated/0/Download/DEXTER_LIBYA');
-if (!await dir.exists()) await dir.create(recursive: true);
-final file = File(' ${dir.path}/dexter_${DateTime.now().millisecondsSinceEpoch}.$ext');
-final client = HttpClient();
-final req = await client.getUrl(Uri.parse(url));
-final res = await req.close();
-if (res.statusCode != 200) throw Exception('status ${res.statusCode}');
-await res.pipe(file.openWrite());
-client.close();
-if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم التنزيل، تلقاه في ملف التنزيلات Download / DEXTER_LIBYA')));
-} catch (e) {
-await Clipboard.setData(ClipboardData(text: (widget.doc.data() as Map<String, dynamic>)['url'].toString()));
-if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ما قدرش ينزل طول، نسختلك الرابط الصقه في المتصفح: $e')));
-}
-if (mounted) setState(() => downloading = false);
-}
+class _VideoItemState extends State<VideoItem> {
+  VideoPlayerController? controller;
+  bool liked = false;
+  bool muted=false; bool showHeart=false; bool following=false; bool fav=false; bool showReactions=false; String? reaction; AudioPlayer? audioPlayer;
 
-void showComments() {
-final text = TextEditingController();
-showModalBottomSheet(context: context, isScrollControlled: true, builder: (_) => Padding(
-padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-child: SizedBox(height: 450, child: Column(children: [
-const Padding(padding: EdgeInsets.all(12), child: Text('التعليقات', style: TextStyle(fontSize: 20))),
-Expanded(child: StreamBuilder<QuerySnapshot>(
-stream: widget.doc.reference.collection('comments').orderBy('time').snapshots(),
-builder: (c, s) => !s.hasData ? const Center(child: CircularProgressIndicator()) : ListView(children: s.data!.docs.map((d) => ListTile(title: Text(d['user'] ?? ''), subtitle: Text(d['text'] ?? ''))).toList()),
-)),
-Row(children: [
-Expanded(child: TextField(controller: text, decoration: const InputDecoration(hintText: 'اكتب تعليق...'))),
-IconButton(icon: const Icon(Icons.send), onPressed: () async {
-if (text.text.trim().isEmpty) return;
-await widget.doc.reference.collection('comments').add({'user': '@bwmkhtr8096', 'text': text.text.trim(), 'time': FieldValue.serverTimestamp()});
-text.clear();
-}),
-]),
-])),
-));
-}
+  String get url => (widget.doc.data() as Map<String, dynamic>)['url'] ?? '';
+  String get username => (widget.doc.data() as Map<String, dynamic>)['username'] ?? 'user';
+  String get type => (widget.doc.data() as Map<String,dynamic>)['type'] ?? 'video';
+  String get audioUrl => (widget.doc.data() as Map<String,dynamic>)['audioUrl'] ?? '';
+  int get likes => (widget.doc.data() as Map<String, dynamic>)['likes'] ?? 0;
 
-@override
-Widget build(BuildContext context) {
-final data = widget.doc.data() as Map<String, dynamic>;
-return Stack(children: [
-Positioned.fill(child: data['type'] == 'image' ? Image.network(data['url'], fit: BoxFit.cover) : (controller != null && controller!.value.isInitialized ? GestureDetector(onTap: () => setState(() => controller!.value.isPlaying ? controller!.pause() : controller!.play()), child: VideoPlayer(controller!)) : const Center(child: CircularProgressIndicator()))),
-const Positioned(top: 50, left: 0, right: 0, child: Text('DEXTER LIBYA', textAlign: TextAlign.center, style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold))),
-Positioned(left: 16, bottom: 30, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-Text(data['user'] ?? '@bwmkhtr8096', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-Text(data['caption'] ?? ''),
-if ((data['song'] ?? '') != '') Text(data['song']),
-])),
-Positioned(right: 12, bottom: 30, child: Column(children: [
-IconButton(icon: const Icon(Icons.favorite, size: 38), onPressed: () => widget.doc.reference.update({'likes': FieldValue.increment(1)})),
-Text('${data['likes'] ?? 0}'),
-IconButton(icon: const Icon(Icons.comment, size: 38), onPressed: showComments),
-const Text('تعليق'),
-IconButton(icon: const Icon(Icons.share, size: 38), onPressed: sharePost),
-const Text('مشاركة'),
-IconButton(icon: Icon(downloading ? Icons.hourglass_top : Icons.download, size: 38), onPressed: downloadPost),
-const Text('تنزيل'),
-])),
-]);
-}
-}
+  @override
+  void initState() {
+    super.initState();
+    if(type=='photo'){ if(audioUrl.isNotEmpty){audioPlayer=AudioPlayer();audioPlayer!.setLoopMode(LoopMode.one);audioPlayer!.setUrl(audioUrl).then((_)=>audioPlayer!.play());} }
+    else { controller=VideoPlayerController.networkUrl(Uri.parse(url))..initialize().then((_){if(mounted){setState((){});controller!.play();controller!.setLooping(true);}}); }
+  }
 
-class SearchPage extends StatefulWidget {
-const SearchPage({super.key});
-@override
-State<SearchPage> createState() => _SearchPageState();
-}
-class _SearchPageState extends State<SearchPage> {
-String q = '';
-@override
-Widget build(BuildContext context) => SafeArea(child: Column(children: [
-Padding(padding: const EdgeInsets.all(16), child: TextField(onChanged: (v) => setState(() => q = v.trim()), decoration: const InputDecoration(hintText: 'ابحث عن فيديو أو صورة...', prefixIcon: Icon(Icons.search), border: OutlineInputBorder()))),
-Expanded(child: StreamBuilder<QuerySnapshot>(
-stream: FirebaseFirestore.instance.collection('posts').snapshots(),
-builder: (c, s) {
-if (!s.hasData) return const Center(child: CircularProgressIndicator());
-final docs = s.data!.docs.where((d) => q.isEmpty || (d['caption'] ?? '').toString().contains(q)).toList();
-return GridView.builder(gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3), itemCount: docs.length, itemBuilder: (c, i) => docs[i]['type'] == 'image' ? Image.network(docs[i]['url'], fit: BoxFit.cover) : Container(color: Colors.pink, child: const Icon(Icons.play_arrow, size: 40)));
-},
-)),
-]));
-}
+  @override
+  void dispose(){controller?.dispose();audioPlayer?.dispose();super.dispose();}
 
-class UploadPage extends StatefulWidget {
-const UploadPage({super.key});
-@override
-State<UploadPage> createState() => _UploadPageState();
-}
-class _UploadPageState extends State<UploadPage> {
-File? file;
-String type = 'video';
-String song = '';
-int filter = 0;
-bool loading = false;
-final caption = TextEditingController();
-final songs = ['', 'أغنية ليبية 1', 'أغنية ليبية 2', 'موسيقى ترند 1', 'موسيقى ترند 2'];
-final filters = [Colors.transparent, Colors.orange, Colors.blue, Colors.pink, Colors.green];
 
-Future<void> pick() async {
-final picked = await ImagePicker().pickMedia();
-if (picked == null) return;
-setState(() { file = File(picked.path); type = picked.path.toLowerCase().endsWith('.mp4') ? 'video' : 'image'; });
-}
+  void toggleMute(){setState(()=>muted=!muted);controller?.setVolume(muted?0:1);audioPlayer?.setVolume(muted?0:1);}
+  Future<void> doubleTapLike()async{setState(()=>showHeart=true);if(!liked){setState(()=>liked=true);await widget.doc.reference.update({'likes':FieldValue.increment(1)});}Future.delayed(const Duration(milliseconds:700),(){if(mounted)setState(()=>showHeart=false);});}
+  Future<void> toggleFollow()async{final ref=FirebaseFirestore.instance.collection('follows').doc('${currentUsername}_$username');setState(()=>following=!following);if(following){await ref.set({'from':currentUsername,'to':username,'time':FieldValue.serverTimestamp()});}else{await ref.delete();}}
+  Future<void> toggleFav()async{final ref=FirebaseFirestore.instance.collection('favorites').doc('${currentUsername}_${widget.doc.id}');setState(()=>fav=!fav);if(fav){await ref.set({'username':currentUsername,'videoId':widget.doc.id,'url':url,'owner':username,'time':FieldValue.serverTimestamp()});}else{await ref.delete();}}
+  Future<void> deleteVideo()async{final ok=await showDialog<bool>(context:context,builder:(_)=>AlertDialog(title:const Text('حذف؟'),content:const Text('متأكد؟'),actions:[TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('لا')),TextButton(onPressed:()=>Navigator.pop(context,true),child:const Text('ايه امسح'))]));if(ok!=true)return;try{await FirebaseStorage.instance.refFromURL(url).delete();}catch(_){}await widget.doc.reference.delete();}
+  Future<void> pickReaction(String emoji,String name)async{final was=liked;setState((){reaction=emoji;showReactions=false;liked=true;});if(!was)await widget.doc.reference.update({'likes':FieldValue.increment(1)});await FirebaseFirestore.instance.collection('reactions').doc('${currentUsername}_${widget.doc.id}').set({'username':currentUsername,'videoId':widget.doc.id,'reaction':name,'emoji':emoji,'time':FieldValue.serverTimestamp()});}
 
-Future<String> uploadToImageKit(File f) async {
-final name = ' ${DateTime.now().millisecondsSinceEpoch}_${f.path.split('/').last}';
-final boundary = '----Dexter${DateTime.now().millisecondsSinceEpoch}';
-final bytes = await f.readAsBytes();
-final client = HttpClient();
-final req = await client.postUrl(Uri.parse('https://upload.imagekit.io/api/v1/files/upload'));
-req.headers.set(HttpHeaders.authorizationHeader, 'Basic ${base64Encode(utf8.encode('$imageKitPrivateKey:'))}');
-req.headers.set(HttpHeaders.contentTypeHeader, 'multipart/form-data; boundary=$boundary');
-void field(String n, String v) {
-req.write('--$boundary\r\nContent-Disposition: form-data; name="$n"\r\n\r\n$v\r\n');
-}
-field('fileName', name);
-field('publicKey', imageKitPublicKey);
-field('useUniqueFileName', 'true');
-req.write('--$boundary\r\nContent-Disposition: form-data; name="file"; filename="$name"\r\nContent-Type: application/octet-stream\r\n\r\n');
-req.add(bytes);
-req.write('\r\n--$boundary--\r\n');
-final res = await req.close();
-final body = await res.transform(utf8.decoder).join();
-client.close();
-if (res.statusCode != 200) throw Exception(body);
-final data = jsonDecode(body) as Map<String, dynamic>;
-return data['url'] as String;
-}
+  Future<void> shareVideo() async { try{ ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('جاري تجهيز المشاركة...'))); final res=await http.get(Uri.parse(url)); final file=File('${Directory.systemTemp.path}/dexter_share.${type=='photo'?'jpg':'mp4'}'); await file.writeAsBytes(res.bodyBytes); await Share.shareXFiles([XFile(file.path)],text:'DEXTER LIBYA @$username'); }catch(e){ if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ما قدرش يشارك: $e'))); } }
 
-Future<void> publish() async {
-if (file == null) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اختر فيديو أو صورة قبل'))); return; }
-setState(() => loading = true);
-try {
-final url = await uploadToImageKit(file!);
-await FirebaseFirestore.instance.collection('posts').add({'url': url, 'type': type, 'caption': caption.text.trim(), 'user': '@bwmkhtr8096', 'likes': 0, 'song': song, 'filter': filter, 'time': FieldValue.serverTimestamp()});
-if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم النشر')));
-setState(() { file = null; caption.clear(); });
-} catch (e) {
-if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('خطأ: $e')));
-}
-setState(() => loading = false);
-}
+  Future<void> downloadVideo() async { try{ ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('جاري التنزيل في الاستوديو...'))); if(!await Gal.hasAccess()) await Gal.requestAccess(); final res=await http.get(Uri.parse(url)); if(type=='photo'){await Gal.putImageBytes(res.bodyBytes,name:'dexter_${DateTime.now().millisecondsSinceEpoch}');}else{await Gal.putVideoBytes(res.bodyBytes,name:'dexter_${DateTime.now().millisecondsSinceEpoch}');} if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم التنزيل ✅ في الاستوديو'))); }catch(e){ if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('ما قدرش ينزل: $e'))); } }
 
-@override
-Widget build(BuildContext context) => SafeArea(child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: Column(children: [
-const Text('رفع جديد', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
-const SizedBox(height: 16),
-GestureDetector(onTap: pick, child: Container(height: 260, width: double.infinity, color: Colors.grey[850], child: file == null ? const Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.video_library, size: 70), Text('اضغط اختيار فيديو أو صورة من تلفونك')]) : type == 'image' ? ColorFiltered(colorFilter: ColorFilter.mode(filters[filter].withOpacity(0.35), BlendMode.overlay), child: Image.file(file!, fit: BoxFit.cover)) : const Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.check_circle, size: 70, color: Colors.green), Text('تم اختيار الفيديو')]))),
-if (type == 'image' && file != null) Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-const Text('تعديل الصورة: '),
-for (int i = 0; i < filters.length; i++) GestureDetector(onTap: () => setState(() => filter = i), child: Container(margin: const EdgeInsets.all(4), width: 34, height: 34, decoration: BoxDecoration(color: i == 0 ? Colors.white : filters[i], shape: BoxShape.circle, border: Border.all(color: filter == i ? Colors.yellow : Colors.grey)))),
-]),
-const SizedBox(height: 12),
-DropdownButtonFormField<String>(value: song, decoration: const InputDecoration(labelText: 'اختر أغنية', border: OutlineInputBorder()), items: songs.map((s) => DropdownMenuItem(value: s, child: Text(s.isEmpty ? 'بدون أغنية' : s))).toList(), onChanged: (v) => setState(() => song = v ?? '')),
-const SizedBox(height: 12),
-TextField(controller: caption, decoration: const InputDecoration(hintText: 'اكتب وصف الفيديو...', border: OutlineInputBorder())),
-const SizedBox(height: 16),
-ElevatedButton(onPressed: loading ? null : publish, child: Text(loading ? 'قاعد ينشر...' : 'نشر الفيديو')),
-])));
-}
+  void showComments() {
+    final ctrl = TextEditingController();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom, left: 16, right: 16, top: 16),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('التعليقات', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          SizedBox(
+            height: 250,
+            child: StreamBuilder<QuerySnapshot>(
+              stream: widget.doc.reference.collection('comments').orderBy('time').snapshots(),
+              builder: (context, snap) {
+                if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+                return ListView(children: snap.data!.docs.map((d) {
+                  final m = d.data() as Map<String, dynamic>;
+                  return ListTile(title: Text('@${m['username'] ?? ''}'), subtitle: Text(m['text'] ?? ''));
+                }).toList());
+              },
+            ),
+          ),
+          Row(children: [
+            Expanded(child: TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'اكتب تعليق...'))),
+            IconButton(icon: const Icon(Icons.send), onPressed: () async {
+              if (ctrl.text.trim().isEmpty) return;
+              await widget.doc.reference.collection('comments').add({'text': ctrl.text.trim(), 'username': currentUsername, 'time': FieldValue.serverTimestamp()});
+              ctrl.clear();
+            }),
+          ]),
+          const SizedBox(height: 16),
+        ]),
+      ),
+    );
+  }
 
-class MessagesPage extends StatelessWidget {
-const MessagesPage({super.key});
-@override
-Widget build(BuildContext context) => const Center(child: Text('الرسائل'));
-}
-
-class ProfilePage extends StatelessWidget {
-const ProfilePage({super.key});
-@override
-Widget build(BuildContext context) => SafeArea(child: Column(children: [
-const SizedBox(height: 30),
-const CircleAvatar(radius: 45, child: Icon(Icons.person, size: 50)),
-const SizedBox(height: 10),
-const Text('@bwmkhtr8096', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-const SizedBox(height: 20),
-Expanded(child: StreamBuilder<QuerySnapshot>(stream: FirebaseFirestore.instance.collection('posts').where('user', isEqualTo: '@bwmkhtr8096').snapshots(), builder: (c, s) => !s.hasData ? const Center(child: CircularProgressIndicator()) : GridView.builder(gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3), itemCount: s.data!.docs.length, itemBuilder: (c, i) => s.data!.docs[i]['type'] == 'image' ? Image.network(s.data!.docs[i]['url'], fit: BoxFit.cover) : Container(color: Colors.pink, child: const Icon(Icons.play_arrow, size: 40))))),
-]));
+  @override
+  Widget build(BuildContext context) {
+    return Stack(children: [
+      Positioned.fill(
+        child: type=='photo' ? GestureDetector(onDoubleTap:doubleTapLike,onTap:(){if(audioPlayer!.playing){audioPlayer!.pause();}else{audioPlayer!.play();}},child:Image.network(url,fit:BoxFit.cover,width:double.infinity,height:double.infinity))
+            : controller!=null&&controller!.value.isInitialized ? GestureDetector(onTap:()=>setState(()=>controller!.value.isPlaying?controller!.pause():controller!.play()),onDoubleTap:doubleTapLike,child:VideoPlayer(controller!)) : const Center(child:CircularProgressIndicator()),
+      ),
+      Positioned(
+        right: 12, bottom: 80,
+        child: Column(children: [
+          GestureDetector(onTap:()=>setState(()=>showReactions=!showReactions),child:reaction!=null?Text(reaction!,style:const TextStyle(fontSize:40)):Icon(Icons.favorite,size:42,color:liked?Colors.red:Colors.white)),
+          Text('$likes'),
+          const SizedBox(height: 16),
+          IconButton(iconSize: 40, icon: const Icon(Icons.comment), onPressed: showComments),
+          const Text('تعليق'),
+          const SizedBox(height: 16),
+          IconButton(iconSize: 40, icon: const Icon(Icons.share), onPressed: shareVideo),
+          const Text('مشاركة'),
+          const SizedBox(height: 16),
+          IconButton(iconSize: 40, icon: const Icon(Icons.download), onPressed: downloadVideo),
+          const Text('تنزيل'),
+          const SizedBox(height:16),
+          IconButton(iconSize:40,icon:Icon(fav?Icons.star:Icons.star_border,color:fav?Colors.amber:Colors.white),onPressed:toggleFav),
+          const Text('مفضلة'),
+          if(username==currentUsername)...[const SizedBox(height:16),IconButton(iconSize:40,icon:const Icon(Icons.delete,color:Colors.red),onPressed:deleteVideo),const Text('حذف')],
+        ]),
+      ),
+      
+      if(showHeart)const Center(child:Icon(Icons.favorite,color:Colors.red,size:120)),
+      if(type=='photo')const Positioned(left:16,bottom:60,child:Text('🎵 أغنية',style:TextStyle(fontSize:16))),
+      if(controller!=null&&controller!.value.isInitialized)Positioned(left:0,right:0,bottom:0,child:VideoProgressIndicator(controller!,allowScrubbing:true,colors:const VideoProgressColors(playedColor:Color(0xFFFF0050)))),
+      Positioned(top:16,right:16,child:CircleAvatar(backgroundColor:Colors.black54,radius:26,child:IconButton(iconSize:30,icon:Icon(muted?Icons.volume_off:Icons.volume_up,color:Colors.white),onPressed:toggleMute))),
+      if(showReactions)Positioned(right:65,bottom:430,child:Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:8),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(30)),child:Row(mainAxisSize:MainAxisSize.min,children:[for(final r in [('❤️','قلب'),('😂','أضحكني'),('😢','حزين'),('😡','غاضب'),('👍','إعجاب'),('🫦','تلحق شوارب')])GestureDetector(onTap:()=>pickReaction(r.$1,r.$2),child:Padding(padding:const EdgeInsets.symmetric(horizontal:6),child:Text(r.$1,style:const TextStyle(fontSize:34))))]))),
+      Positioned(left:16,bottom:24,child:Row(children:[Text('@$username',style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold)),const SizedBox(width:10),if(username!=currentUsername)ElevatedButton(style:ElevatedButton.styleFrom(backgroundColor:following?Colors.grey:const Color(0xFFFF0050)),onPressed:toggleFollow,child:Text(following?'تتابعه ✓':'متابعة +'))])),
+    ]);
+  }
 }
