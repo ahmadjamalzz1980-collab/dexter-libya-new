@@ -1,6 +1,8 @@
+
 import 'dart:io';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:image_picker/image_picker.dart';
@@ -84,6 +86,7 @@ State<PostView> createState() => _PostViewState();
 
 class _PostViewState extends State<PostView> {
 VideoPlayerController? controller;
+bool downloading = false;
 @override
 void initState() {
 super.initState();
@@ -94,6 +97,37 @@ controller = VideoPlayerController.networkUrl(Uri.parse(data['url']))..initializ
 }
 @override
 void dispose() { controller?.dispose(); super.dispose(); }
+
+Future<void> sharePost() async {
+final data = widget.doc.data() as Map<String, dynamic>;
+await Clipboard.setData(ClipboardData(text: data['url'].toString()));
+if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم نسخ رابط الفيديو، الصقه في واتساب أو أي مكان')));
+}
+
+Future<void> downloadPost() async {
+if (downloading) return;
+final data = widget.doc.data() as Map<String, dynamic>;
+setState(() => downloading = true);
+ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('قاعد ينزل... استنى شوية')));
+try {
+final url = data['url'].toString();
+final ext = data['type'] == 'image' ? 'jpg' : 'mp4';
+final dir = Directory('/storage/emulated/0/Download/DEXTER_LIBYA');
+if (!await dir.exists()) await dir.create(recursive: true);
+final file = File(' ${dir.path}/dexter_${DateTime.now().millisecondsSinceEpoch}.$ext');
+final client = HttpClient();
+final req = await client.getUrl(Uri.parse(url));
+final res = await req.close();
+if (res.statusCode != 200) throw Exception('status ${res.statusCode}');
+await res.pipe(file.openWrite());
+client.close();
+if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم التنزيل، تلقاه في ملف التنزيلات Download / DEXTER_LIBYA')));
+} catch (e) {
+await Clipboard.setData(ClipboardData(text: (widget.doc.data() as Map<String, dynamic>)['url'].toString()));
+if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ما قدرش ينزل طول، نسختلك الرابط الصقه في المتصفح: $e')));
+}
+if (mounted) setState(() => downloading = false);
+}
 
 void showComments() {
 final text = TextEditingController();
@@ -133,9 +167,9 @@ IconButton(icon: const Icon(Icons.favorite, size: 38), onPressed: () => widget.d
 Text('${data['likes'] ?? 0}'),
 IconButton(icon: const Icon(Icons.comment, size: 38), onPressed: showComments),
 const Text('تعليق'),
-IconButton(icon: const Icon(Icons.share, size: 38), onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(data['url'])))),
+IconButton(icon: const Icon(Icons.share, size: 38), onPressed: sharePost),
 const Text('مشاركة'),
-IconButton(icon: const Icon(Icons.download, size: 38), onPressed: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(data['url'])))),
+IconButton(icon: Icon(downloading ? Icons.hourglass_top : Icons.download, size: 38), onPressed: downloadPost),
 const Text('تنزيل'),
 ])),
 ]);
@@ -185,7 +219,7 @@ setState(() { file = File(picked.path); type = picked.path.toLowerCase().endsWit
 }
 
 Future<String> uploadToImageKit(File f) async {
-final name = '${DateTime.now().millisecondsSinceEpoch}_${f.path.split('/').last}';
+final name = ' ${DateTime.now().millisecondsSinceEpoch}_${f.path.split('/').last}';
 final boundary = '----Dexter${DateTime.now().millisecondsSinceEpoch}';
 final bytes = await f.readAsBytes();
 final client = HttpClient();
