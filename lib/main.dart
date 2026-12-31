@@ -1,4 +1,3 @@
-
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,8 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:gal/gal.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-String get currentUsername => FirebaseAuth.instance.currentUser?.email?.split('@').first ?? 'user';
+String get currentUsername => 'dexter_libya';
 const kGradient = LinearGradient(colors: [Color(0xFF00F2EA), Color(0xFF7B2FF7), Color(0xFFFF0050)], begin: Alignment.topLeft, end: Alignment.bottomRight);
 Future<void> main() async {
 WidgetsFlutterBinding.ensureInitialized();
@@ -28,49 +26,8 @@ return MaterialApp(
 debugShowCheckedModeBanner: false,
 title: 'DEXTER LIBYA',
 theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: const Color(0xFF0B0B1A), colorScheme: const ColorScheme.dark(primary: Color(0xFFFF0050), secondary: Color(0xFF00F2EA))),
-home: StreamBuilder<User?>(stream: FirebaseAuth.instance.authStateChanges(), builder: (context, snap) {
-if (snap.connectionState == ConnectionState.waiting) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-return snap.hasData ? const HomePage() : const LoginPage();
-}),
+home: const HomePage(),
 );
-}
-}
-class LoginPage extends StatefulWidget { const LoginPage({super.key}); @override State<LoginPage> createState()=>LoginPageState(); }
-class LoginPageState extends State<LoginPage>{
-final email=TextEditingController(); final pass=TextEditingController(); bool isLogin=true; bool loading=false;
-Future<void> submit() async {
-setState(()=>loading=true);
-try{
-if(isLogin){ await FirebaseAuth.instance.signInWithEmailAndPassword(email:email.text.trim(),password:pass.text.trim()); }
-else{
-final cred=await FirebaseAuth.instance.createUserWithEmailAndPassword(email:email.text.trim(),password:pass.text.trim());
-await FirebaseFirestore.instance.collection('users').doc(cred.user!.uid).set({'email':email.text.trim(),'username':email.text.trim().split('@').first,'time':FieldValue.serverTimestamp()});
-}
-} on FirebaseAuthException catch(e){
-String msg='صار خطأ، تأكد من الإيميل وكلمة السر';
-if(e.code=='user-not-found') msg='الإيميل هذا مش مسجل، دير حساب جديد';
-if(e.code=='wrong-password'||e.code=='invalid-credential') msg='كلمة السر غلط';
-if(e.code=='email-already-in-use') msg='الإيميل مسجل من قبل، سجل دخول';
-if(e.code=='weak-password') msg='كلمة السر ضعيفة، ديرها 6 حروف أو أكثر';
-if(e.code=='invalid-email') msg='الإيميل مش صح';
-if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(msg)));
-}
-if(mounted) setState(()=>loading=false);
-}
-@override Widget build(BuildContext context){
-return Scaffold(body:Container(decoration:const BoxDecoration(gradient:LinearGradient(colors:[Color(0xFF0B0B1A),Color(0xFF1A0533),Color(0xFF33001A)],begin:Alignment.topCenter,end:Alignment.bottomCenter)),
-child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(28),child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-ShaderMask(shaderCallback:(r)=>kGradient.createShader(r),child:const Text('DEXTER LIBYA',style:TextStyle(fontSize:42,fontWeight:FontWeight.bold,color:Colors.white))),
-const SizedBox(height:8), const Text('برنامج عالمي 🌍 أي واحد يقدر يسجل',style:TextStyle(color:Colors.white70)),
-const SizedBox(height:40),
-TextField(controller:email,keyboardType:TextInputType.emailAddress,decoration:InputDecoration(hintText:'الإيميل',prefixIcon:const Icon(Icons.email),filled:true,fillColor:Colors.white12,border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none))),
-const SizedBox(height:16),
-TextField(controller:pass,obscureText:true,decoration:InputDecoration(hintText:'كلمة السر',prefixIcon:const Icon(Icons.lock),filled:true,fillColor:Colors.white12,border:OutlineInputBorder(borderRadius:BorderRadius.circular(16),borderSide:BorderSide.none))),
-const SizedBox(height:24),
-Container(width:double.infinity,height:54,decoration:BoxDecoration(gradient:kGradient,borderRadius:BorderRadius.circular(16)),
-child:ElevatedButton(style:ElevatedButton.styleFrom(backgroundColor:Colors.transparent,shadowColor:Colors.transparent,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16))),onPressed:loading?null:submit,child:Text(loading?'استنى...':(isLogin?'تسجيل دخول':'إنشاء حساب جديد'),style:const TextStyle(fontSize:18,color:Colors.white,fontWeight:FontWeight.bold)))),
-TextButton(onPressed:()=>setState(()=>isLogin=!isLogin),child:Text(isLogin?'ما عندكش حساب؟ دير حساب جديد':'عندك حساب؟ سجل دخول',style:const TextStyle(color:Color(0xFF00F2EA)))),
-])))));
 }
 }
 class HomePage extends StatefulWidget {
@@ -123,7 +80,7 @@ const FeedPage(),
 const SearchPage(),
 const Center(child: Text('اضغط + لرفع فيديو')),
 const Center(child: Text('رسائل')),
-Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [CircleAvatar(radius:45,backgroundColor:const Color(0xFFFF0050),child:Text(username.isNotEmpty?username[0].toUpperCase():'?',style:const TextStyle(fontSize:36))),const SizedBox(height:16),Text('@$username',style:const TextStyle(fontSize:24,fontWeight:FontWeight.bold)),Text(FirebaseAuth.instance.currentUser?.email??'',style:const TextStyle(color:Colors.grey)),const SizedBox(height:24),ElevatedButton.icon(onPressed:()=>FirebaseAuth.instance.signOut(),icon:const Icon(Icons.logout),label:const Text('تسجيل خروج'))])),
+Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [CircleAvatar(radius:45,backgroundColor:const Color(0xFFFF0050),child:Text(username.isNotEmpty?username[0].toUpperCase():'?',style:const TextStyle(fontSize:36))),const SizedBox(height:16),Text('@$username',style:const TextStyle(fontSize:24,fontWeight:FontWeight.bold)),const SizedBox(height:10),const Text('دخول عادي بلا حساب',style:TextStyle(color:Colors.grey))])),
 ];
 return Scaffold(
 backgroundColor: Colors.black,
@@ -240,7 +197,7 @@ const SizedBox(height: 16),
 Widget build(BuildContext context) {
 return Stack(children: [
 Positioned.fill(
-child: type=='photo' ? GestureDetector(onDoubleTap:doubleTapLike,onTap:(){if(audioPlayer!.playing){audioPlayer!.pause();}else{audioPlayer!.play();}},child:Image.network(url,fit:BoxFit.cover,width:double.infinity,height:double.infinity))
+child: type=='photo' ? GestureDetector(onDoubleTap:doubleTapLike,onTap:(){if(audioPlayer!=null){if(audioPlayer!.playing){audioPlayer!.pause();}else{audioPlayer!.play();}}},child:Image.network(url,fit:BoxFit.cover,width:double.infinity,height:double.infinity))
 : controller!=null&&controller!.value.isInitialized ? GestureDetector(onTap:()=>setState(()=>controller!.value.isPlaying?controller!.pause():controller!.play()),onDoubleTap:doubleTapLike,child:VideoPlayer(controller!)) : const Center(child:CircularProgressIndicator()),
 ),
 Positioned(
